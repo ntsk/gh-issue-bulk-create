@@ -2,7 +2,9 @@ package csv
 
 import (
 	"encoding/csv"
+	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -244,5 +246,134 @@ func TestMapRecordsWithMissingValues(t *testing.T) {
 	// Check result
 	if !reflect.DeepEqual(result, expected) {
 		t.Errorf("Expected mapped records %v, got %v", expected, result)
+	}
+}
+
+func writeCSV(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "data.csv")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("Failed to write CSV file: %v", err)
+	}
+	return path
+}
+
+func TestParseHeaderNormalization(t *testing.T) {
+	testCases := []struct {
+		name            string
+		content         string
+		expectedHeaders []string
+		expectedRecords [][]string
+	}{
+		{
+			name:            "UTF-8 BOM is ignored",
+			content:         "\ufefftitle,body\nHello,World\n",
+			expectedHeaders: []string{"title", "body"},
+			expectedRecords: [][]string{{"Hello", "World"}},
+		},
+		{
+			name:            "UTF-8 BOM before quoted header",
+			content:         "\ufeff\"title\",body\nHello,World\n",
+			expectedHeaders: []string{"title", "body"},
+			expectedRecords: [][]string{{"Hello", "World"}},
+		},
+		{
+			name:            "Whitespace around headers is trimmed",
+			content:         "title , body\n Hello , World \n",
+			expectedHeaders: []string{"title", "body"},
+			expectedRecords: [][]string{{" Hello ", " World "}},
+		},
+		{
+			name:            "Header only",
+			content:         "title,body\n",
+			expectedHeaders: []string{"title", "body"},
+			expectedRecords: nil,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			records, headers, err := NewParser().Parse(writeCSV(t, tc.content))
+			if err != nil {
+				t.Fatalf("Expected no error, got: %v", err)
+			}
+			if !reflect.DeepEqual(headers, tc.expectedHeaders) {
+				t.Errorf("Expected headers %q, got %q", tc.expectedHeaders, headers)
+			}
+			if !reflect.DeepEqual(records, tc.expectedRecords) {
+				t.Errorf("Expected records %q, got %q", tc.expectedRecords, records)
+			}
+		})
+	}
+}
+
+func TestParseErrors(t *testing.T) {
+	testCases := []struct {
+		name            string
+		content         string
+		expectedError   error
+		expectedMessage string
+	}{
+		{
+			name:            "Empty file",
+			content:         "",
+			expectedError:   ErrEmptyFile,
+			expectedMessage: "CSV file is empty",
+		},
+		{
+			name:            "File with only a BOM",
+			content:         "\ufeff",
+			expectedError:   ErrEmptyFile,
+			expectedMessage: "CSV file is empty",
+		},
+		{
+			name:            "Empty header in second column",
+			content:         "title,,body\na,b,c\n",
+			expectedError:   ErrEmptyHeader,
+			expectedMessage: "empty header found at column B",
+		},
+		{
+			name:            "Whitespace-only header",
+			content:         "title,  \na,b\n",
+			expectedError:   ErrEmptyHeader,
+			expectedMessage: "empty header found at column B",
+		},
+		{
+			name:            "Empty header beyond column Z",
+			content:         "a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z,aa,\n",
+			expectedError:   ErrEmptyHeader,
+			expectedMessage: "empty header found at column AB",
+		},
+		{
+			name:            "Duplicate header",
+			content:         "title,body,title\na,b,c\n",
+			expectedError:   ErrDuplicateHeader,
+			expectedMessage: "duplicate header \"title\" found at column C",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := NewParser().Parse(writeCSV(t, tc.content))
+			if err == nil {
+				t.Fatal("Expected error, got nil")
+			}
+			if !errors.Is(err, tc.expectedError) {
+				t.Errorf("Expected error %v, got %v", tc.expectedError, err)
+			}
+			if !strings.Contains(err.Error(), tc.expectedMessage) {
+				t.Errorf("Expected error message to contain %q, got %q", tc.expectedMessage, err.Error())
+			}
+		})
+	}
+}
+
+func TestColumnName(t *testing.T) {
+	testCases := map[int]string{0: "A", 1: "B", 25: "Z", 26: "AA", 27: "AB", 51: "AZ", 52: "BA", 701: "ZZ", 702: "AAA"}
+
+	for index, expected := range testCases {
+		if got := columnName(index); got != expected {
+			t.Errorf("Expected column name %q for index %d, got %q", expected, index, got)
+		}
 	}
 }
