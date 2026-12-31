@@ -3,6 +3,7 @@
 package csv
 
 import (
+	"bytes"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -10,6 +11,14 @@ import (
 	"os"
 	"strings"
 )
+
+var (
+	ErrEmptyFile       = errors.New("CSV file is empty")
+	ErrEmptyHeader     = errors.New("empty header found")
+	ErrDuplicateHeader = errors.New("duplicate header")
+)
+
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
 // Parser provides CSV parsing functionality
 type Parser struct{}
@@ -21,19 +30,18 @@ func NewParser() *Parser {
 
 // Parse reads a CSV file and returns records and headers
 func (p *Parser) Parse(filePath string) ([][]string, []string, error) {
-	file, err := os.Open(filePath)
+	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer file.Close()
 
-	reader := csv.NewReader(file)
+	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(content, utf8BOM)))
 
 	// Read header row
 	headers, err := reader.Read()
 	if err != nil {
 		if err == io.EOF {
-			return nil, nil, errors.New("CSV file is empty")
+			return nil, nil, ErrEmptyFile
 		}
 		return nil, nil, err
 	}
@@ -43,11 +51,18 @@ func (p *Parser) Parse(filePath string) ([][]string, []string, error) {
 		return nil, nil, errors.New("CSV file has no headers")
 	}
 
-	// Validate that headers do not contain empty strings
+	// Validate that headers do not contain empty strings or duplicates
+	seen := make(map[string]bool)
 	for i, header := range headers {
+		header = strings.TrimSpace(header)
 		if header == "" {
-			return nil, nil, errors.New("empty header found at column " + string(rune('A'+i)))
+			return nil, nil, fmt.Errorf("%w at column %s", ErrEmptyHeader, columnName(i))
 		}
+		if seen[header] {
+			return nil, nil, fmt.Errorf("%w %q found at column %s", ErrDuplicateHeader, header, columnName(i))
+		}
+		seen[header] = true
+		headers[i] = header
 	}
 
 	// Read remaining records
@@ -64,6 +79,14 @@ func (p *Parser) Parse(filePath string) ([][]string, []string, error) {
 	}
 
 	return records, headers, nil
+}
+
+func columnName(index int) string {
+	name := ""
+	for n := index + 1; n > 0; n = (n - 1) / 26 {
+		name = string(rune('A'+(n-1)%26)) + name
+	}
+	return name
 }
 
 // ValidateHeadersAgainstTemplate validates that CSV headers match the variables in the template
