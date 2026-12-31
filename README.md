@@ -31,6 +31,10 @@ gh issue-bulk-create --template <template_file> --csv <csv_file> [--repo <owner/
 - `--repo`: Target repository in the format of owner/repo (default: current repository)
 - `--dry-run`: Only show the content of issues without creating them
 
+Issues are created one at a time with a one second pause between requests, to stay clear of GitHub's secondary rate limits.
+
+The command exits with a non-zero status if the template or CSV file is invalid or if any issue could not be created. Errors are written to stderr.
+
 ### Template File
 
 The template file follows the GitHub Issue template format with front matter metadata at the beginning of the file:
@@ -81,6 +85,16 @@ assignees:
 
 Empty entries are dropped. With `labels: "{{label1}}, {{label2}}"`, a row that fills in `label1` but leaves `label2` empty gets a single label rather than a blank one.
 
+#### Title and Milestone
+
+`title` is required. If any row renders an empty title, no issues are created.
+
+`milestone` is optional and takes the milestone number, not its title:
+
+```markdown
+milestone: {{milestone}}
+```
+
 ### CSV File
 
 The CSV file **must contain a header row** with column names that match the variable names used in the template.
@@ -96,7 +110,9 @@ Search not working,bug,backend,username,"Results don't appear when searching,Ent
 
 - The file must be in a standard comma-separated values (CSV) format following RFC 4180 specifications
 - Headers are required and must be in the first row of the CSV file
-- Each header (column name) must not be empty and should match variables used in the template
+- Each header (column name) must not be empty, must be unique and should match variables used in the template
+- Whitespace around headers and a leading UTF-8 byte order mark (as written by Excel) are ignored
+- At least one data row is required
 - Fields containing commas, newlines, or double quotes must be enclosed in double quotes
 - Double quotes within a quoted field must be escaped by doubling them (e.g., `"` becomes `""`)
 - Example of properly formatted CSV with special characters:
@@ -116,7 +132,7 @@ Search not working,bug,backend,username,"Results don't appear when searching,Ent
 You can try it with the sample files included in the repository:
 
 ```bash
-# From inside a git repository directory
+# Preview the issues without creating them
 gh issue-bulk-create --template sample-template.md --csv sample-data.csv --dry-run
 
 # Or specify a different repository

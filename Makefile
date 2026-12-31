@@ -1,4 +1,4 @@
-.PHONY: build test lint clean run dry-run
+.PHONY: all build test lint fmt clean dry-run install help
 
 # Default target
 all: lint test build
@@ -19,6 +19,11 @@ lint:
 	@go tool staticcheck ./...
 	@echo "Running go vet..."
 	@go vet ./...
+	@echo "Checking gofmt..."
+	@unformatted=$$(gofmt -l .); if [ -n "$$unformatted" ]; then echo "Files need gofmt:"; echo "$$unformatted"; exit 1; fi
+
+# Format code
+fmt:
 	@echo "Running go fmt..."
 	@go fmt ./...
 
@@ -45,6 +50,7 @@ help:
 	@echo "  build      - Build the binary"
 	@echo "  test       - Run tests"
 	@echo "  lint       - Run linters"
+	@echo "  fmt        - Format code"
 	@echo "  clean      - Remove built binary"
 	@echo "  dry-run    - Run with dry-run mode"
 	@echo "  install    - Install as GitHub CLI extension"
