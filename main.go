@@ -105,6 +105,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Parse template front matter before any data is filled in
+	issueTemplate, err := templateParser.ParseTemplate(string(tmplContent))
+	if err != nil {
+		fmt.Printf("Failed to parse issue template: %v\n", err)
+		os.Exit(1)
+	}
+
 	// Extract variables from template
 	templateVars := templateRenderer.ExtractVariables(string(tmplContent))
 
@@ -202,18 +209,7 @@ func main() {
 	// Process template and create issues
 	for _, data := range dataMaps {
 		// Render template with data
-		processedContent, err := templateRenderer.Render(string(tmplContent), data)
-		if err != nil {
-			fmt.Printf("Failed to process template: %v\n", err)
-			continue
-		}
-
-		// Parse issue template to get issue data
-		issue, err := templateParser.ParseIssueTemplate(processedContent)
-		if err != nil {
-			fmt.Printf("Failed to parse issue template: %v\n", err)
-			continue
-		}
+		issue := templateRenderer.RenderIssue(issueTemplate, data)
 
 		if opts.dryRun {
 			// Dry run: Show issue content
