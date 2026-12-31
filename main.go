@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -119,11 +120,14 @@ func main() {
 	records, headers, err := csvParser.Parse(opts.csvFile)
 	if err != nil {
 		// Provide more user-friendly error messages for CSV validation errors
-		if strings.Contains(err.Error(), "CSV file is empty") {
+		if errors.Is(err, csv.ErrEmptyFile) {
 			fmt.Printf("Error: The CSV file '%s' is empty. Please add headers and data.\n", opts.csvFile)
-		} else if strings.Contains(err.Error(), "empty header") {
+		} else if errors.Is(err, csv.ErrEmptyHeader) {
 			fmt.Printf("Error: CSV validation failed: %v\n", err)
 			fmt.Println("All columns in the CSV file must have headers. Please check your CSV file.")
+		} else if errors.Is(err, csv.ErrDuplicateHeader) {
+			fmt.Printf("Error: CSV validation failed: %v\n", err)
+			fmt.Println("Each column in the CSV file must have a unique header. Please check your CSV file.")
 		} else {
 			fmt.Printf("Failed to read CSV file: %v\n", err)
 		}
