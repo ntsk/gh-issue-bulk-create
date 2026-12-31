@@ -488,6 +488,72 @@ title: "{{title}}"
 			},
 		},
 		{
+			name: "Title is trimmed after rendering",
+			content: `---
+title: {{a}} {{b}}
+---
+Body`,
+			data: map[string]string{"a": " A", "b": ""},
+			expected: models.Issue{
+				Title: "A", Body: "Body",
+				Labels: []string{}, Assignees: []string{},
+			},
+		},
+		{
+			name: "Unquoted flow sequence entries are split on commas",
+			content: `---
+title: "T"
+labels: [{{l}}, "{{q}}"]
+assignees:
+  - {{l}}
+---
+Body`,
+			data: map[string]string{"l": "a,b", "q": "c,d"},
+			expected: models.Issue{
+				Title: "T", Body: "Body",
+				Labels: []string{"a", "b", "c,d"}, Assignees: []string{"a,b"},
+			},
+		},
+		{
+			name: "Aliases",
+			content: `---
+x: &x foo
+shared: &shared "{{a}}, bar"
+list: &list
+  - one
+  - "{{a}}"
+title: *shared
+labels: [*x, "{{a}}"]
+assignees: *list
+milestone: *x
+---
+Body`,
+			data: map[string]string{"a": "A"},
+			expected: models.Issue{
+				Title: "A, bar", Body: "Body", Milestone: "foo",
+				Labels: []string{"foo", "A"}, Assignees: []string{"one", "A"},
+			},
+		},
+		{
+			name: "Merge keys",
+			content: `---
+defaults: &d
+  title: "D {{t}}"
+  labels: bug
+  milestone: 1
+other: &o
+  assignees: alice
+<<: [*d, *o]
+milestone: 2
+---
+Body`,
+			data: map[string]string{"t": "Foo"},
+			expected: models.Issue{
+				Title: "D Foo", Body: "Body", Milestone: "2",
+				Labels: []string{"bug"}, Assignees: []string{"alice"},
+			},
+		},
+		{
 			name: "Variable names with hyphen, space and non-ASCII",
 			content: `---
 title: "{{my-title}}"
