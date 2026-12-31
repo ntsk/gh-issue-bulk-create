@@ -11,32 +11,6 @@ type Issue struct {
 	Milestone string   `json:"milestone,omitempty"`
 }
 
-// NewIssue creates a new Issue with the given title and body
-func NewIssue(title, body string) *Issue {
-	return &Issue{
-		Title: title,
-		Body:  body,
-	}
-}
-
-// WithLabels adds labels to the issue
-func (i *Issue) WithLabels(labels []string) *Issue {
-	i.Labels = labels
-	return i
-}
-
-// WithAssignees adds assignees to the issue
-func (i *Issue) WithAssignees(assignees []string) *Issue {
-	i.Assignees = assignees
-	return i
-}
-
-// WithMilestone adds a milestone to the issue
-func (i *Issue) WithMilestone(milestone string) *Issue {
-	i.Milestone = milestone
-	return i
-}
-
 // IssueResponse represents a GitHub API response when creating an issue
 type IssueResponse struct {
 	Number int    `json:"number"`
