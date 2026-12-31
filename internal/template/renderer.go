@@ -5,8 +5,11 @@ package template
 import (
 	"regexp"
 	"strings"
-	"text/template"
+
+	"github.com/ntsk/gh-issue-bulk-create/pkg/models"
 )
+
+var variablePattern = regexp.MustCompile(`{{([^}]+)}}`)
 
 // Renderer provides template rendering functionality
 type Renderer struct{}
@@ -18,8 +21,7 @@ func NewRenderer() *Renderer {
 
 // ExtractVariables extracts all Mustache variable names from a template string
 func (r *Renderer) ExtractVariables(tmplContent string) []string {
-	re := regexp.MustCompile(`{{([^}]+)}}`)
-	matches := re.FindAllStringSubmatch(tmplContent, -1)
+	matches := variablePattern.FindAllStringSubmatch(tmplContent, -1)
 
 	variableSet := make(map[string]struct{})
 	for _, match := range matches {
@@ -38,36 +40,36 @@ func (r *Renderer) ExtractVariables(tmplContent string) []string {
 }
 
 // Render processes a template with the provided data
-func (r *Renderer) Render(tmplContent string, data map[string]string) (string, error) {
-	// Extract all variable names from the template using a regexp
-	re := regexp.MustCompile(`{{([^}]+)}}`)
-	matches := re.FindAllStringSubmatch(tmplContent, -1)
+func (r *Renderer) Render(tmplContent string, data map[string]string) string {
+	return variablePattern.ReplaceAllStringFunc(tmplContent, func(match string) string {
+		return data[strings.TrimSpace(match[2:len(match)-2])]
+	})
+}
 
-	// Replace variables with Go template syntax
-	for _, match := range matches {
-		if len(match) > 1 {
-			varName := strings.TrimSpace(match[1])
-			// Replace {{varName}} with {{$.varName}} but only if the variable is in data
-			// This prevents errors when the template contains variables not in the data map
-			if _, exists := data[varName]; exists {
-				tmplContent = strings.ReplaceAll(tmplContent, "{{"+varName+"}}", "{{$."+varName+"}}")
-			} else {
-				// For non-existent variables, replace with empty string
-				tmplContent = strings.ReplaceAll(tmplContent, "{{"+varName+"}}", "")
+func (r *Renderer) RenderIssue(tmpl *IssueTemplate, data map[string]string) *models.Issue {
+	return &models.Issue{
+		Title:     strings.TrimSpace(r.Render(tmpl.title, data)),
+		Body:      strings.TrimSpace(r.Render(tmpl.body, data)),
+		Labels:    r.renderListField(tmpl.labels, data),
+		Assignees: r.renderListField(tmpl.assignees, data),
+		Milestone: strings.TrimSpace(r.Render(tmpl.milestone, data)),
+	}
+}
+
+func (r *Renderer) renderListField(items []listItem, data map[string]string) []string {
+	result := []string{}
+
+	for _, item := range items {
+		entries := []string{r.Render(item.text, data)}
+		if item.splitOnComma {
+			entries = strings.Split(entries[0], ",")
+		}
+		for _, entry := range entries {
+			if entry = strings.TrimSpace(entry); entry != "" {
+				result = append(result, entry)
 			}
 		}
 	}
 
-	tmpl, err := template.New("issue").Delims("{{", "}}").Parse(tmplContent)
-	if err != nil {
-		return "", err
-	}
-
-	var buf strings.Builder
-	err = tmpl.Execute(&buf, data)
-	if err != nil {
-		return "", err
-	}
-
-	return buf.String(), nil
+	return result
 }

@@ -3,7 +3,6 @@ package template
 import (
 	"reflect"
 	"sort"
-	"strings"
 	"testing"
 )
 
@@ -95,37 +94,53 @@ func TestRender(t *testing.T) {
 			data:     map[string]string{"title": "Test", "description": "This is a test"},
 			expected: "Title: Test\nDescription: This is a test",
 		},
+		{
+			name:     "Variables with whitespace",
+			template: "{{ greeting }}, {{name }}!",
+			data:     map[string]string{"greeting": "Hello", "name": "World"},
+			expected: "Hello, World!",
+		},
+		{
+			name:     "Variable names with hyphen and space",
+			template: "{{my-var}} {{os version}}",
+			data:     map[string]string{"my-var": "a", "os version": "b"},
+			expected: "a b",
+		},
+		{
+			name:     "Unclosed braces are left as is",
+			template: "Hello, {{name!",
+			data:     map[string]string{"name": "World"},
+			expected: "Hello, {{name!",
+		},
+		{
+			name:     "Value containing variable syntax is not expanded again",
+			template: "{{a}} {{b}}",
+			data:     map[string]string{"a": "{{b}}", "b": "{{a}}"},
+			expected: "{{b}} {{a}}",
+		},
+		{
+			name:     "Value containing template actions is inserted literally",
+			template: "{{code}}",
+			data:     map[string]string{"code": "{{ if .X }}$1 %s{{ end }}"},
+			expected: "{{ if .X }}$1 %s{{ end }}",
+		},
+		{
+			name:     "Nil data",
+			template: "Hello, {{name}}!",
+			data:     nil,
+			expected: "Hello, !",
+		},
 	}
 
 	// Run test cases
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			renderer := NewRenderer()
-			result, err := renderer.Render(tc.template, tc.data)
-			if err != nil {
-				t.Fatalf("Render failed: %v", err)
-			}
+			result := renderer.Render(tc.template, tc.data)
 
 			if result != tc.expected {
 				t.Errorf("Expected '%s', got '%s'", tc.expected, result)
 			}
 		})
-	}
-}
-
-func TestRenderWithInvalidTemplate(t *testing.T) {
-	// Test invalid template
-	invalidTemplate := "Hello, {{name!" // Missing closing brace
-	data := map[string]string{"name": "World"}
-
-	renderer := NewRenderer()
-	_, err := renderer.Render(invalidTemplate, data)
-	if err == nil {
-		t.Error("Expected error with invalid template, got nil")
-	}
-
-	// Check if the error message contains an error indication, without being specific about the exact message
-	if err != nil && !strings.Contains(err.Error(), "template") && !strings.Contains(err.Error(), "error") {
-		t.Errorf("Expected error to contain template error information, got '%s'", err.Error())
 	}
 }

@@ -51,6 +51,8 @@ assignees: "{{assignee}}"
 
 You can use mustache syntax (`{{variable_name}}`) in the template to embed data from the CSV file.
 
+The front matter is parsed before the CSV data is filled in, and values are inserted as-is. Quotes, colons, `---` and other special characters in CSV values need no escaping.
+
 #### Labels and Assignees
 
 `labels` and `assignees` are optional. Omit the keys to create issues without them:
