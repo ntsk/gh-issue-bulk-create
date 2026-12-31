@@ -20,15 +20,17 @@ const (
 
 var placeholderPattern = regexp.MustCompile(placeholderStart + `(\d+)` + placeholderEnd)
 
-type listField struct {
-	items        []string
+const maxMergeDepth = 10
+
+type listItem struct {
+	text         string
 	splitOnComma bool
 }
 
 type IssueTemplate struct {
 	title     string
-	labels    listField
-	assignees listField
+	labels    []listItem
+	assignees []listItem
 	milestone string
 	body      string
 }
@@ -77,21 +79,61 @@ func (p *Parser) ParseTemplate(content string) (*IssueTemplate, error) {
 		return nil, fmt.Errorf("failed to parse front matter: expected key-value pairs")
 	}
 
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		value := root.Content[i+1]
-		switch root.Content[i].Value {
-		case "title":
-			tmpl.title = restore(scalarText(value))
-		case "labels":
-			tmpl.labels = parseListField(value, restore)
-		case "assignees":
-			tmpl.assignees = parseListField(value, restore)
-		case "milestone":
-			tmpl.milestone = restore(scalarText(value))
-		}
+	fields := make(map[string]*yaml.Node)
+	collectFields(root, fields, 0)
+
+	if value, ok := fields["title"]; ok {
+		tmpl.title = restore(scalarText(value))
+	}
+	if value, ok := fields["labels"]; ok {
+		tmpl.labels = parseListField(value, restore)
+	}
+	if value, ok := fields["assignees"]; ok {
+		tmpl.assignees = parseListField(value, restore)
+	}
+	if value, ok := fields["milestone"]; ok {
+		tmpl.milestone = restore(scalarText(value))
 	}
 
 	return tmpl, nil
+}
+
+func resolveAlias(node *yaml.Node) *yaml.Node {
+	for depth := 0; node.Kind == yaml.AliasNode && node.Alias != nil && depth < maxMergeDepth; depth++ {
+		node = node.Alias
+	}
+	return node
+}
+
+func collectFields(node *yaml.Node, fields map[string]*yaml.Node, depth int) {
+	node = resolveAlias(node)
+	if node.Kind != yaml.MappingNode || depth > maxMergeDepth {
+		return
+	}
+
+	explicit := make(map[string]*yaml.Node)
+	var merges []*yaml.Node
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], resolveAlias(node.Content[i+1])
+		if key.Tag != "!!merge" {
+			explicit[key.Value] = value
+			continue
+		}
+		if value.Kind == yaml.SequenceNode {
+			merges = append(merges, value.Content...)
+		} else {
+			merges = append(merges, value)
+		}
+	}
+
+	for name, value := range explicit {
+		if _, exists := fields[name]; !exists {
+			fields[name] = value
+		}
+	}
+	for _, merge := range merges {
+		collectFields(merge, fields, depth+1)
+	}
 }
 
 func splitFrontMatter(content string) (string, string, error) {
@@ -120,18 +162,20 @@ func scalarText(node *yaml.Node) string {
 	return node.Value
 }
 
-func parseListField(node *yaml.Node, restore func(string) string) listField {
+func parseListField(node *yaml.Node, restore func(string) string) []listItem {
 	switch node.Kind {
 	case yaml.ScalarNode:
-		return listField{items: []string{restore(scalarText(node))}, splitOnComma: true}
+		return []listItem{{text: restore(scalarText(node)), splitOnComma: true}}
 	case yaml.SequenceNode:
-		field := listField{}
+		flow := node.Style&yaml.FlowStyle != 0
+		var items []listItem
 		for _, item := range node.Content {
-			if item.Kind == yaml.ScalarNode {
-				field.items = append(field.items, restore(scalarText(item)))
+			plain := item.Kind == yaml.ScalarNode && item.Style == 0
+			if item = resolveAlias(item); item.Kind == yaml.ScalarNode {
+				items = append(items, listItem{text: restore(scalarText(item)), splitOnComma: flow && plain})
 			}
 		}
-		return field
+		return items
 	}
-	return listField{}
+	return nil
 }

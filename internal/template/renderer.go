@@ -48,7 +48,7 @@ func (r *Renderer) Render(tmplContent string, data map[string]string) string {
 
 func (r *Renderer) RenderIssue(tmpl *IssueTemplate, data map[string]string) *models.Issue {
 	return &models.Issue{
-		Title:     r.Render(tmpl.title, data),
+		Title:     strings.TrimSpace(r.Render(tmpl.title, data)),
 		Body:      strings.TrimSpace(r.Render(tmpl.body, data)),
 		Labels:    r.renderListField(tmpl.labels, data),
 		Assignees: r.renderListField(tmpl.assignees, data),
@@ -56,12 +56,12 @@ func (r *Renderer) RenderIssue(tmpl *IssueTemplate, data map[string]string) *mod
 	}
 }
 
-func (r *Renderer) renderListField(field listField, data map[string]string) []string {
+func (r *Renderer) renderListField(items []listItem, data map[string]string) []string {
 	result := []string{}
 
-	for _, item := range field.items {
-		entries := []string{r.Render(item, data)}
-		if field.splitOnComma {
+	for _, item := range items {
+		entries := []string{r.Render(item.text, data)}
+		if item.splitOnComma {
 			entries = strings.Split(entries[0], ",")
 		}
 		for _, entry := range entries {
